@@ -3,7 +3,17 @@ const express = require("express");
 const crypto = require("crypto");
 const { Pool } = require("pg");
 
+// Verify Moolre callback signature
+
 const app = express();
+app.use(express.json({
+  limit: "100kb",
+  verify: (req, res, buf) => {
+    if (req.originalUrl === "/api/moolre/callback") {
+      req.rawBody = buf.toString("utf8");
+    }
+  }
+}));
 const PORT = process.env.PORT || 3000;
 const BASE_URL = "https://api.moolre.com";
 
@@ -200,7 +210,7 @@ app.post(
   "/api/moolre/callback",
   express.raw({ type: "application/json", limit: "1mb" }),
   async (req, res) => {
-    const raw = req.body?.toString("utf8") || "";
+    const raw = req.rawBody || "";
 
     try {
       if (!verifyMoolreSignature(
@@ -383,12 +393,9 @@ app.get("/api/payments/:externalref", async (req, res) => {
   } catch (error) {
     console.error("Status error:", error.message);
     return res.status(500).json({
-      error: "Unable to check payment"
-    });
-  }
-});
+      error: "Unable to check 
 
-app.use(express.json({ limit: "100kb" }));
+        
 
 async function start() {
   try {
