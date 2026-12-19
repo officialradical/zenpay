@@ -264,6 +264,62 @@ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'
 $('business').value=localStorage.getItem('zp_business')||'';
 $('businessmail').value=localStorage.getItem('zp_businessmail')||'';
 render();
+  
+// ZENPAY LIVE API CONNECTION
+const ZENPAY_API = "https://flowpay-api-97c2.onrender.com";
+
+// Start a real Moolre payment
+async function startZenpayPayment(amount, payer, channel, description) {
+  try {
+    const response = await fetch(`${ZENPAY_API}/api/payments`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        amount: Number(amount),
+        payer: payer,
+        channel: channel,
+        description: description
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Payment request failed");
+    }
+
+    return result;
+
+  } catch (error) {
+    console.error("ZENPAY payment error:", error);
+    alert(error.message || "Unable to connect to payment service.");
+    return null;
+  }
+}
+
+// Check payment status
+async function checkZenpayPayment(reference) {
+  try {
+    const response = await fetch(
+      `${ZENPAY_API}/api/payments/${encodeURIComponent(reference)}`
+    );
+
+    if (!response.ok) {
+      throw new Error("Unable to check payment status");
+    }
+
+    return await response.json();
+
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
+}
+
+console.log("ZENPAY API connector loaded");
+
 </script>
 </body>
 </html>
