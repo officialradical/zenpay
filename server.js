@@ -390,10 +390,14 @@ app.get("/api/payments/:externalref", async (req, res) => {
 
     return res.json(result.rows[0]);
 
+
   } catch (error) {
     console.error("Status error:", error.message);
     return res.status(500).json({
-      error: "Unable to check 
+      error: "Unable to check payment"
+    });
+  }
+});
 
         
 
