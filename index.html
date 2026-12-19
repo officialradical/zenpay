@@ -1,0 +1,269 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZENPAY - Payment Gateway</title>
+<style>
+:root{--green:#087f5b;--dark:#10251e;--bg:#f5f8f6;--muted:#718078}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:#172b23}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:245px;background:#10251e;color:white;padding:25px 16px;position:fixed;inset:0 auto 0 0;overflow:auto}
+.brand{font-size:25px;font-weight:800;padding:5px 12px 30px;color:#55d6a0}
+.brand span{color:white}
+.navlabel{font-size:11px;color:#9aada4;margin:20px 12px 8px}
+.nav{display:block;width:100%;padding:13px 12px;border:0;background:none;color:#d5e3dc;text-align:left;border-radius:8px;margin:3px 0}
+.nav.active,.nav:hover{background:#244638;color:white}
+.main{margin-left:245px;width:calc(100% - 245px);padding:25px 30px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:28px}
+.top small{color:var(--muted)}
+.profile{background:white;border:1px solid #e4ebe6;padding:10px 14px;border-radius:10px}
+h1{font-size:25px;margin:0 0 8px}
+.subtitle{color:var(--muted);margin-bottom:24px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin:22px 0}
+.card{background:white;border:1px solid #e6eee8;border-radius:13px;padding:20px}
+.card small{color:var(--muted)}
+.value{font-size:25px;font-weight:750;margin-top:13px}
+.green{color:var(--green)}
+.panel{background:white;border:1px solid #e6eee8;border-radius:13px;padding:20px;margin:18px 0}
+.panelhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px}
+.panel h3{margin:0}
+.btn{background:var(--green);color:white;border:0;padding:11px 16px;border-radius:8px;font-weight:650}
+.btn.secondary{background:#e9f4ee;color:var(--green)}
+.btn.danger{background:#fff0ef;color:#c0392b}
+table{width:100%;border-collapse:collapse;min-width:570px}
+th,td{text-align:left;padding:14px 10px;border-bottom:1px solid #edf1ee;font-size:13px}
+th{color:var(--muted);font-weight:600}
+.tablewrap{overflow-x:auto}
+.status{padding:5px 9px;border-radius:20px;background:#e6f7ed;color:#16804c;font-size:11px}
+.empty{text-align:center;padding:35px;color:var(--muted)}
+.page{display:none}
+.page.active{display:block}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.field{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.field label{font-size:13px;font-weight:600}
+.field input,.field select{padding:13px;border:1px solid #dce5df;border-radius:8px;width:100%;background:white}
+.mobilemenu{display:none}
+.notice{background:#fff8e5;border:1px solid #f2dfac;color:#775d18;padding:13px;border-radius:9px;font-size:13px;line-height:1.5}
+.linkbox{background:#f1f7f3;padding:13px;border-radius:8px;word-break:break-all}
+footer{font-size:12px;color:var(--muted);text-align:center;padding:25px}
+@media(max-width:850px){
+.sidebar{width:220px;transform:translateX(-100%);z-index:5;transition:.2s}
+.sidebar.open{transform:translateX(0)}
+.main{margin-left:0;width:100%;padding:18px 14px}
+.mobilemenu{display:inline-block}
+.cards{grid-template-columns:repeat(2,1fr);gap:10px}
+.value{font-size:21px}
+.formgrid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<aside class="sidebar" id="sidebar">
+<div class="brand">◈ ZEN<span>PAY</span></div>
+<div class="navlabel">MAIN MENU</div>
+<button class="nav active" data-page="overview">▦ Overview</button>
+<button class="nav" data-page="transactions">⇄ Transactions</button>
+<button class="nav" data-page="links">↗ Payment Links</button>
+<button class="nav" data-page="customers">♙ Customers</button>
+<div class="navlabel">BUSINESS</div>
+<button class="nav" data-page="methods">▤ Payment Methods</button>
+<button class="nav" data-page="developers">⌘ Developers / API</button>
+<button class="nav" data-page="reports">▥ Reports</button>
+<div class="navlabel">ACCOUNT</div>
+<button class="nav" data-page="settings">⚙ Settings</button>
+<button class="nav" data-page="support">? Support</button>
+</aside>
+
+<main class="main">
+<header class="top">
+<div>
+<button class="mobilemenu btn secondary" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+<small>Merchant dashboard / <b>ZENPAY</b></small>
+</div>
+<div class="profile">● Merchant Account</div>
+</header>
+
+<section class="page active" id="overview">
+<h1>Welcome to ZENPAY 👋</h1>
+<p class="subtitle">Manage your payment business from one place.</p>
+<div class="notice">DEMO MODE: Figures and payment records are sample data. Real payments are not enabled yet.</div>
+<div class="cards">
+<div class="card"><small>Total received</small><div class="value">GH₵ 0.00</div></div>
+<div class="card"><small>Transactions</small><div class="value" id="count">0</div></div>
+<div class="card"><small>Successful payments</small><div class="value green" id="success">0</div></div>
+<div class="card"><small>Payment links</small><div class="value" id="linkcount">0</div></div>
+</div>
+<div class="panel">
+<div class="panelhead"><h3>Quick actions</h3></div>
+<button class="btn" onclick="showPage('links')">+ Create payment link</button>
+<button class="btn secondary" onclick="showPage('transactions')">View transactions</button>
+</div>
+<div class="panel">
+<div class="panelhead"><h3>Recent transactions</h3><button class="btn secondary" onclick="showPage('transactions')">View all</button></div>
+<div class="tablewrap"><table>
+<thead><tr><th>Reference</th><th>Customer</th><th>Amount</th><th>Status</th></tr></thead>
+<tbody id="recent"><tr><td colspan="4" class="empty">No transactions yet</td></tr></tbody>
+</table></div>
+</div>
+</section>
+
+<section class="page" id="transactions">
+<h1>Transactions</h1><p class="subtitle">Review your payment activity.</p>
+<div class="panel">
+<div class="tablewrap"><table>
+<thead><tr><th>Reference</th><th>Customer</th><th>Amount</th><th>Method</th><th>Status</th></tr></thead>
+<tbody id="alltransactions"><tr><td colspan="5" class="empty">No transactions available.</td></tr></tbody>
+</table></div></div>
+</section>
+
+<section class="page" id="links">
+<h1>Payment Links</h1><p class="subtitle">Create and manage customer payment links.</p>
+<div class="panel">
+<h3>Create a payment link</h3><br>
+<div class="formgrid">
+<div class="field"><label>Payment description</label><input id="description" placeholder="e.g. Product purchase"></div>
+<div class="field"><label>Amount (GH₵)</label><input id="amount" type="number" min="0.01" step="0.01" placeholder="100.00"></div>
+</div>
+<button class="btn" onclick="createLink()">Create link</button>
+<div id="newlink"></div>
+</div>
+<div class="panel"><h3>Your payment links</h3><div id="linkslist" class="empty">No links created yet.</div></div>
+</section>
+
+<section class="page" id="customers">
+<h1>Customers</h1><p class="subtitle">Manage your customer information.</p>
+<div class="panel">
+<h3>Add customer</h3><br>
+<div class="formgrid">
+<div class="field"><label>Customer name</label><input id="customername" placeholder="Full name"></div>
+<div class="field"><label>Email address</label><input id="customeremail" type="email" placeholder="email@example.com"></div>
+</div>
+<button class="btn" onclick="addCustomer()">Add customer</button>
+</div>
+<div class="panel"><h3>Customer list</h3><div id="customerslist" class="empty">No customers yet.</div></div>
+</section>
+
+<section class="page" id="methods">
+<h1>Payment Methods</h1><p class="subtitle">Payment channels planned for ZENPAY.</p>
+<div class="cards">
+<div class="card"><h3>MTN MoMo</h3><span class="status">Integration required</span></div>
+<div class="card"><h3>Telecel Cash</h3><span class="status">Integration required</span></div>
+<div class="card"><h3>AT Money</h3><span class="status">Integration required</span></div>
+<div class="card"><h3>Bank payments</h3><span class="status">Integration required</span></div>
+</div>
+<div class="notice">These payment methods are not connected. A licensed payment provider and approved merchant credentials are required before accepting real money.</div>
+</section>
+
+<section class="page" id="developers">
+<h1>Developers / API</h1><p class="subtitle">Tools for connecting your applications.</p>
+<div class="panel">
+<h3>API integration</h3><br>
+<div class="notice">API access is not active yet. Do not use a browser-only API key for real payment processing.</div>
+<p>Planned API features:</p>
+<ul><li>Secure payment initiation</li><li>Server-side payment verification</li><li>Signed webhook notifications</li><li>Merchant authentication</li></ul>
+</div>
+</section>
+
+<section class="page" id="reports">
+<h1>Reports</h1><p class="subtitle">Your business activity.</p>
+<div class="panel"><h3>Transaction report</h3><p id="reporttext">No real transaction data available.</p></div>
+</section>
+
+<section class="page" id="settings">
+<h1>Settings</h1><p class="subtitle">Manage your merchant profile.</p>
+<div class="panel">
+<div class="field"><label>Business name</label><input id="business" placeholder="Your business name"></div>
+<div class="field"><label>Business email</label><input id="businessmail" type="email" placeholder="business@example.com"></div>
+<div class="field"><label>Currency</label><select><option>Ghana Cedi (GH₵)</option></select></div>
+<button class="btn" onclick="saveSettings()">Save settings</button>
+<p id="settingsmsg"></p>
+</div>
+</section>
+
+<section class="page" id="support">
+<h1>Support</h1><p class="subtitle">Help with your ZENPAY account.</p>
+<div class="panel">
+<h3>Need assistance?</h3>
+<p>Email: support@zenpay.example</p>
+<p>Support services will be configured before launch.</p>
+</div>
+</section>
+<footer>ZENPAY © 2026 · Payments made simple.</footer>
+</main>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let transactions=JSON.parse(localStorage.getItem('zp_transactions')||'[]');
+let links=JSON.parse(localStorage.getItem('zp_links')||'[]');
+let customers=JSON.parse(localStorage.getItem('zp_customers')||'[]');
+
+function save(){
+localStorage.setItem('zp_transactions',JSON.stringify(transactions));
+localStorage.setItem('zp_links',JSON.stringify(links));
+localStorage.setItem('zp_customers',JSON.stringify(customers));
+}
+function showPage(id){
+document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page===id));
+$(id).classList.add('active');
+$('sidebar').classList.remove('open');
+render();
+}
+document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+
+function createLink(){
+let description=$('description').value.trim();
+let amount=Number($('amount').value);
+if(!description||!Number.isFinite(amount)||amount<=0){alert('Enter a description and a valid amount.');return;}
+let item={id:Date.now(),description,amount:amount.toFixed(2)};
+links.unshift(item);save();
+$('description').value='';$('amount').value='';
+$('newlink').innerHTML='<p class="green">Payment link record created in demo mode.</p><div class="linkbox" id="linkcopy"></div>';
+$('linkcopy').textContent='https://example.invalid/pay/'+item.id;
+render();
+}
+function addCustomer(){
+let name=$('customername').value.trim();
+let email=$('customeremail').value.trim();
+if(!name||!email||!email.includes('@')){alert('Enter a valid name and email.');return;}
+customers.unshift({name,email});
+save();$('customername').value='';$('customeremail').value='';
+render();
+}
+function saveSettings(){
+localStorage.setItem('zp_business',$('business').value);
+localStorage.setItem('zp_businessmail',$('businessmail').value);
+$('settingsmsg').textContent='Settings saved on this device.';
+}
+function render(){
+$('count').textContent=transactions.length;
+$('success').textContent=transactions.filter(t=>t.status==='Success').length;
+$('linkcount').textContent=links.length;
+let rows=transactions.map(t=>`<tr><td>${t.ref}</td><td>${escapeHTML(t.customer)}</td><td>GH₵ ${t.amount}</td><td>${t.method}</td><td><span class="status">${t.status}</span></td></tr>`).join('');
+$('alltransactions').innerHTML=rows||'<tr><td colspan="5" class="empty">No transactions available.</td></tr>';
+$('recent').innerHTML=transactions.slice(0,5).map(t=>`<tr><td>${t.ref}</td><td>${escapeHTML(t.customer)}</td><td>GH₵ ${t.amount}</td><td><span class="status">${t.status}</span></td></tr>`).join('')||'<tr><td colspan="4" class="empty">No transactions yet</td></tr>';
+$('linkslist').innerHTML=links.map(l=>`<div class="panel"><b>${escapeHTML(l.description)}</b><p>GH₵ ${l.amount}</p><button class="btn secondary" onclick="copyLink('${l.id}')">Copy demo link</button></div>`).join('')||'<p class="empty">No links created yet.</p>';
+$('customerslist').innerHTML=customers.map(c=>`<p>${escapeHTML(c.name)} — ${escapeHTML(c.email)}</p>`).join('')||'<p class="empty">No customers yet.</p>';
+$('reporttext').textContent=transactions.length+' demo transaction records. No real payment data.';
+}
+function copyLink(id){
+let url='https://example.invalid/pay/'+id;
+if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>alert('Demo link copied.'));
+else alert(url);
+}
+function escapeHTML(s){
+return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+$('business').value=localStorage.getItem('zp_business')||'';
+$('businessmail').value=localStorage.getItem('zp_businessmail')||'';
+render();
+</script>
+</body>
+</html>
