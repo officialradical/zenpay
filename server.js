@@ -5,13 +5,15 @@ const { Pool } = require("pg");
 
 // Verify Moolre callback signature
 
-const app = express();
-const FRONTEND_ORIGIN = "https://zenpay-j052.onrender.com";
+const FRONTEND_ORIGINS = [
+  "https://zenpay-j052.onrender.com",
+  "https://officialradical.github.io"
+];
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
 
-  if (origin === FRONTEND_ORIGIN) {
+  if (FRONTEND_ORIGINS.includes(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
   }
 
