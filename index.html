@@ -362,10 +362,21 @@ $('linkslist').innerHTML=links.map(l=>`<div class="panel"><b>${escapeHTML(l.desc
 $('customerslist').innerHTML=customers.map(c=>`<p>${escapeHTML(c.name)} — ${escapeHTML(c.email)}</p>`).join('')||'<p class="empty">No customers yet.</p>';
 $('reporttext').textContent=transactions.length+' demo transaction records. No real payment data.';
 }
-function copyLink(id){
-let url='https://example.invalid/pay/'+id;
-if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>alert('Demo link copied.'));
-else alert(url);
+function copyReference(reference){
+  const value = String(reference || '');
+
+  if (!value) {
+    alert('No payment reference found.');
+    return;
+  }
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(value)
+      .then(() => alert('Payment reference copied.'))
+      .catch(() => prompt('Copy payment reference:', value));
+  } else {
+    prompt('Copy payment reference:', value);
+  }
 }
 function escapeHTML(s){
 return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
