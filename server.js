@@ -251,7 +251,7 @@ app.post("/api/payments", async (req, res) => {
             "Content-Type": "application/json",
             "X-API-USER": process.env.MOOLRE_USER,
             "X-API-PUBKEY": process.env.MOOLRE_PUBKEY,
-            "Idempotency-Key": externalref
+            
           },
           body: JSON.stringify({
             type: 1,
