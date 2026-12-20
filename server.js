@@ -365,11 +365,13 @@ app.post("/api/payments/:externalref/verify", async (req, res) => {
       });
     }
 
-    if (payment.provider_response?.code !== "TP14") {
-      return res.status(409).json({
-        error: "This payment is not waiting for SMS verification"
-      });
-    }
+    if (
+  !["TP14", "TP15"].includes(payment.provider_response?.code)
+) {
+  return res.status(409).json({
+    error: "This payment is not waiting for SMS verification"
+  });
+}
 
     // Reserve an attempt safely in the database.
     const attempt = await pool.query(
@@ -447,13 +449,7 @@ app.post("/api/payments/:externalref/verify", async (req, res) => {
       });
     }
 
-    await pool.query(
-      `UPDATE payments
-       SET provider_response = $1::jsonb,
-           updated_at = NOW()
-       WHERE externalref = $2`,
-      [JSON.stringify(verifyResult), externalref]
-    );
+    
 
     if (verifyResult.code !== "TP17") {
       await pool.query(
