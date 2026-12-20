@@ -322,13 +322,26 @@ async function refreshZenpayStatus(reference) {
 
   const status = String(result.status || "").toLowerCase();
 
-  if (status === "paid") {
-    link.status = "Success";
-  } else if (status === "failed") {
-    link.status = "Failed";
-  } else {
-    link.status = "Pending";
+if (status === "paid") {
+  link.status = "Success";
+
+  if (!link.transactionRecorded) {
+    transactions.unshift({
+      ref: reference,
+      customer: link.payer,
+      amount: link.amount,
+      method: link.channel,
+      status: "Success"
+    });
+
+    link.transactionRecorded = true;
   }
+
+} else if (status === "failed") {
+  link.status = "Failed";
+} else {
+  link.status = "Pending";
+}
 
   save();
   render();
@@ -358,7 +371,7 @@ $('linkcount').textContent=links.length;
 let rows=transactions.map(t=>`<tr><td>${t.ref}</td><td>${escapeHTML(t.customer)}</td><td>GH₵ ${t.amount}</td><td>${t.method}</td><td><span class="status">${t.status}</span></td></tr>`).join('');
 $('alltransactions').innerHTML=rows||'<tr><td colspan="5" class="empty">No transactions available.</td></tr>';
 $('recent').innerHTML=transactions.slice(0,5).map(t=>`<tr><td>${t.ref}</td><td>${escapeHTML(t.customer)}</td><td>GH₵ ${t.amount}</td><td><span class="status">${t.status}</span></td></tr>`).join('')||'<tr><td colspan="4" class="empty">No transactions yet</td></tr>';
-$('linkslist').innerHTML=links.map(l=>`<div class="panel"><b>${escapeHTML(l.description)}</b><p>GH₵ ${l.amount}</p><button class="btn secondary" onclick="copyLink('${l.id}')">Copy demo link</button></div>`).join('')||'<p class="empty">No links created yet.</p>';
+$('linkslist').innerHTML=links.map(l=>`<div class="panel"><b>${escapeHTML(l.description)}</b><p>GH₵ ${l.amount}</p><button class="btn secondary" onclick="copyReference('${l.reference}')">Copy payment reference</button></div>`).join('')||'<p class="empty">No links created yet.</p>';
 $('customerslist').innerHTML=customers.map(c=>`<p>${escapeHTML(c.name)} — ${escapeHTML(c.email)}</p>`).join('')||'<p class="empty">No customers yet.</p>';
 $('reporttext').textContent=transactions.length+' demo transaction records. No real payment data.';
 }
