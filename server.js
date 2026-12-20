@@ -115,7 +115,15 @@ async function initDatabase() {
       received_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
-
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payment_links (
+      id TEXT PRIMARY KEY,
+      description TEXT NOT NULL,
+      amount NUMERIC(12,2) NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
   console.log("ZENPAY database ready");
 }
 
