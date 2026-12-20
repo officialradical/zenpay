@@ -106,13 +106,14 @@ async function initDatabase() {
     )
   `);
 
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS moolre_events (
-      event_id TEXT PRIMARY KEY,
-      event_type TEXT,
-      externalref TEXT,
-      payload JSONB NOT NULL,
-      received_at TIMESTAMPTZ DEFAULT NOW()
+    await pool.query(`
+    CREATE TABLE IF NOT EXISTS payment_otp_sessions (
+      externalref TEXT PRIMARY KEY
+        REFERENCES payments(externalref) ON DELETE CASCADE,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      locked BOOLEAN NOT NULL DEFAULT FALSE,
+      verified BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
   await pool.query(`
@@ -285,16 +286,273 @@ app.post("/api/payments", async (req, res) => {
       [JSON.stringify(result), externalref]
     );
 
-    return res.status(response.ok ? 200 : 502).json({
-      externalref,
-      status: "pending",
-      provider: result
-    });
+    if (result.code === "TP14") {
+  return res.json({
+    externalref,
+    status: "otp_required",
+    message: "Enter the SMS verification code sent to your phone."
+  });
+}
+
+if (result.code === "TR099") {
+  return res.json({
+    externalref,
+    status: "pending",
+    message: "Approve the payment prompt on your phone."
+  });
+}
+
+if (result.code === "TP18") {
+  return res.json({
+    externalref,
+    status: "pending",
+    message: "Payment is being checked. Please wait."
+  });
+}
+
+return res.status(response.ok ? 200 : 502).json({
+  externalref,
+  status: "pending",
+  provider: result
+});
 
   } catch (error) {
     console.error("Payment error:", error.message);
     return res.status(500).json({
       error: "Unable to initiate payment"
+    });
+  }
+});
+
+
+    // Verify customer's Moolre SMS code with a five-attempt limit.
+app.post("/api/payments/:externalref/verify", async (req, res) => {
+  try {
+    if (!checkPaymentConfig()) {
+      return res.status(503).json({
+        error: "Payment service is not configured"
+      });
+    }
+
+    const externalref = req.params.externalref;
+    const otpcode = String(req.body?.otpcode || "").trim();
+
+    if (!/^\d{4,8}$/.test(otpcode)) {
+      return res.status(400).json({
+        error: "Enter a valid SMS verification code"
+      });
+    }
+
+    const saved = await pool.query(
+      `SELECT externalref, amount, payer, channel,
+              description, status, provider_response
+       FROM payments
+       WHERE externalref = $1`,
+      [externalref]
+    );
+
+    if (saved.rowCount === 0) {
+      return res.status(404).json({
+        error: "Payment reference not found"
+      });
+    }
+
+    const payment = saved.rows[0];
+
+    if (payment.status !== "pending") {
+      return res.status(409).json({
+        error: "This payment is no longer pending"
+      });
+    }
+
+    if (payment.provider_response?.code !== "TP14") {
+      return res.status(409).json({
+        error: "This payment is not waiting for SMS verification"
+      });
+    }
+
+    // Reserve an attempt safely in the database.
+    const attempt = await pool.query(
+      `INSERT INTO payment_otp_sessions
+         (externalref, attempts)
+       VALUES ($1, 1)
+       ON CONFLICT (externalref)
+       DO UPDATE SET
+         attempts = payment_otp_sessions.attempts + 1,
+         updated_at = NOW()
+       WHERE payment_otp_sessions.locked = FALSE
+         AND payment_otp_sessions.verified = FALSE
+         AND payment_otp_sessions.attempts < 5
+       RETURNING attempts`,
+      [externalref]
+    );
+
+    if (attempt.rowCount === 0) {
+      const session = await pool.query(
+        `SELECT locked, verified, attempts
+         FROM payment_otp_sessions
+         WHERE externalref = $1`,
+        [externalref]
+      );
+
+      if (session.rows[0]?.verified) {
+        return res.status(409).json({
+          error: "This phone has already been verified"
+        });
+      }
+
+      return res.status(429).json({
+        error: "Too many verification attempts. Please contact support."
+      });
+    }
+
+    const headers = {
+      "Content-Type": "application/json",
+      "X-API-USER": process.env.MOOLRE_USER,
+      "X-API-PUBKEY": process.env.MOOLRE_PUBKEY
+    };
+
+    const paymentBody = {
+      type: 1,
+      channel: payment.channel,
+      currency: "GHS",
+      payer: payment.payer,
+      amount: Number(payment.amount).toFixed(2),
+      externalref: payment.externalref,
+      reference: payment.description,
+      accountnumber: process.env.MOOLRE_ACCOUNT
+    };
+
+    let verifyResponse;
+    let verifyResult;
+
+    try {
+      verifyResponse = await fetch(
+        BASE_URL + "/open/transact/payment",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            ...paymentBody,
+            otpcode
+          })
+        }
+      );
+
+      verifyResult = await verifyResponse.json();
+    } catch (error) {
+      return res.status(502).json({
+        status: "pending",
+        message: "Verification response is being checked. Do not submit another code."
+      });
+    }
+
+    await pool.query(
+      `UPDATE payments
+       SET provider_response = $1::jsonb,
+           updated_at = NOW()
+       WHERE externalref = $2`,
+      [JSON.stringify(verifyResult), externalref]
+    );
+
+    if (verifyResult.code !== "TP17") {
+      await pool.query(
+        `UPDATE payment_otp_sessions
+         SET locked = CASE
+               WHEN attempts >= 5 OR $2 = 'OTP429' THEN TRUE
+               ELSE locked
+             END,
+             updated_at = NOW()
+         WHERE externalref = $1`,
+        [externalref, verifyResult.code]
+      );
+
+      if (verifyResult.code === "TP15") {
+        return res.status(400).json({
+          error: "The SMS code is incorrect or expired.",
+          attemptsRemaining: Math.max(0, 5 - attempt.rows[0].attempts)
+        });
+      }
+
+      if (verifyResult.code === "OTP429") {
+        return res.status(429).json({
+          error: "Too many OTP attempts. Please contact support."
+        });
+      }
+
+      return res.status(400).json({
+        error: verifyResult.message || "Phone verification could not be completed.",
+        code: verifyResult.code
+      });
+    }
+
+    // TP17 means phone verified, not payment completed.
+    // Mark verified before the final request to prevent duplicate prompts.
+    await pool.query(
+      `UPDATE payment_otp_sessions
+       SET verified = TRUE, updated_at = NOW()
+       WHERE externalref = $1`,
+      [externalref]
+    );
+
+    let promptResponse;
+    let promptResult;
+
+    try {
+      promptResponse = await fetch(
+        BASE_URL + "/open/transact/payment",
+        {
+          method: "POST",
+          headers: {
+            ...headers,
+            "Idempotency-Key": externalref
+          },
+          body: JSON.stringify(paymentBody)
+        }
+      );
+
+      promptResult = await promptResponse.json();
+    } catch (error) {
+      return res.json({
+        externalref,
+        status: "pending",
+        message: "Payment response is being checked. Please wait."
+      });
+    }
+
+    await pool.query(
+      `UPDATE payments
+       SET provider_response = $1::jsonb,
+           updated_at = NOW()
+       WHERE externalref = $2`,
+      [JSON.stringify(promptResult), externalref]
+    );
+
+    if (
+      promptResult.code === "TR099" ||
+      promptResult.code === "TP18"
+    ) {
+      return res.json({
+        externalref,
+        status: "pending",
+        message: promptResult.code === "TR099"
+          ? "Approve the payment prompt on your phone."
+          : "Payment is being checked. Please wait."
+      });
+    }
+
+    return res.status(502).json({
+      externalref,
+      status: "pending",
+      message: promptResult.message ||
+        "Payment response is being checked.",
+      code: promptResult.code
+    });
+
+  } catch (error) {
+    console.error("OTP verification error:", error.message);
+    return res.status(500).json({
+      error: "Unable to verify the payment code"
     });
   }
 });
