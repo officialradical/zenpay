@@ -256,7 +256,43 @@ async function createLink() {
     alert('Payment request sent, but no reference was returned.');
     return;
   }
+  // Ask customer for Moolre SMS verification code
+  if (result.status === "otp_required") {
+    const otpcode = prompt(
+      "Enter the SMS verification code sent to your phone:"
+    );
 
+    if (!otpcode) return;
+
+    try {
+      const verifyResponse = await fetch(
+        `${ZENPAY_API}/api/payments/${encodeURIComponent(reference)}/verify`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ otpcode: otpcode.trim() })
+        }
+      );
+
+      const verifyResult = await verifyResponse.json();
+
+      if (!verifyResponse.ok) {
+        alert(verifyResult.error || "Verification failed.");
+        return;
+      }
+
+      alert(
+        verifyResult.message ||
+        "Verification received. Please approve the payment on your phone."
+      );
+
+    } catch (error) {
+      alert("Unable to verify the code. Please check your connection.");
+      return;
+    }
+  }
   links.unshift({
     id: reference,
     reference: reference,
