@@ -285,30 +285,46 @@ async function createLink() {
 
   alert('Payment request created successfully.');
 
+  
   let attempts = 0;
+  let checking = false;
 
-const paymentTimer = setInterval(async () => {
-  attempts++;
+  const paymentTimer = setInterval(async () => {
+    if (checking) return;
 
-  const status = await refreshZenpayStatus(reference);
+    checking = true;
+    attempts++;
 
-  if (status === "paid" || status === "failed" || attempts >= 60) {
-    clearInterval(paymentTimer);
-  }
-}, 5000);
-  }
-async function refreshZenpayStatus(reference) { 
+    try {
+      const status = await refreshZenpayStatus(reference);
+
+      if (
+        status === "paid" ||
+        status === "failed" ||
+        attempts >= 60
+      ) {
+        clearInterval(paymentTimer);
+      }
+    } finally {
+      checking = false;
+    }
+  }, 5000);
+}
+
+async function refreshZenpayStatus(reference) {
   const result = await checkZenpayPayment(reference);
 
-  if (!result) return;
+  if (!result) return null;
 
   const link = links.find(l => l.reference === reference);
 
-  if (!link) return;
+  if (!link) return null;
 
-  if (result.status === "paid") {
+  const status = String(result.status || "").toLowerCase();
+
+  if (status === "paid") {
     link.status = "Success";
-  } else if (result.status === "failed") {
+  } else if (status === "failed") {
     link.status = "Failed";
   } else {
     link.status = "Pending";
@@ -316,8 +332,12 @@ async function refreshZenpayStatus(reference) {
 
   save();
   render();
-  return result.status;
+
+  return status;
 }
+
+
+
 function addCustomer(){
 let name=$('customername').value.trim();
 let email=$('customeremail').value.trim();
