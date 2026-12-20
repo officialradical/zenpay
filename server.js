@@ -6,6 +6,25 @@ const { Pool } = require("pg");
 // Verify Moolre callback signature
 
 const app = express();
+const FRONTEND_ORIGIN = "https://zenpay-j052.onrender.com";
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+
+  if (origin === FRONTEND_ORIGIN) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
+
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+
+  next();
+});
 app.use(express.json({
   limit: "100kb",
   verify: (req, res, buf) => {
