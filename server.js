@@ -134,6 +134,73 @@ app.get("/", (req, res) => {
   });
 });
 
+// Create a customer payment link.
+app.post("/api/payment-links", async (req, res) => {
+  try {
+    const { description, amount } = req.body || {};
+    const value = Number(amount);
+
+    if (
+      !description ||
+      !Number.isFinite(value) ||
+      value <= 0 ||
+      value > 1000000
+    ) {
+      return res.status(400).json({
+        error: "Invalid description or amount"
+      });
+    }
+
+    const id = "ZPL_" + crypto.randomUUID();
+
+    await pool.query(
+      `INSERT INTO payment_links
+       (id, description, amount)
+       VALUES ($1, $2, $3)`,
+      [id, description.trim().slice(0, 150), value.toFixed(2)]
+    );
+
+    res.status(201).json({
+      id,
+      description: description.trim(),
+      amount: value.toFixed(2),
+      checkout_url: FRONTEND_ORIGIN + "/?pay=" + encodeURIComponent(id)
+    });
+
+  } catch (error) {
+    console.error("Payment link error:", error.message);
+    res.status(500).json({
+      error: "Unable to create payment link"
+    });
+  }
+});
+
+// Retrieve a customer payment link.
+app.get("/api/payment-links/:id", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, description, amount, status, created_at
+       FROM payment_links
+       WHERE id = $1`,
+      [req.params.id]
+    );
+
+    if (!result.rowCount || result.rows[0].status !== "active") {
+      return res.status(404).json({
+        error: "Payment link not found"
+      });
+    }
+
+    res.json(result.rows[0]);
+
+  } catch (error) {
+    console.error("Link lookup error:", error.message);
+    res.status(500).json({
+      error: "Unable to retrieve payment link"
+    });
+  }
+});
+
 // Initiate a Moolre payment.
 app.post("/api/payments", async (req, res) => {
   try {
