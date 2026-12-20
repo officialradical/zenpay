@@ -284,8 +284,40 @@ async function createLink() {
   render();
 
   alert('Payment request created successfully.');
-}
 
+  let attempts = 0;
+
+const paymentTimer = setInterval(async () => {
+  attempts++;
+
+  const status = await refreshZenpayStatus(reference);
+
+  if (status === "paid" || status === "failed" || attempts >= 60) {
+    clearInterval(paymentTimer);
+  }
+}, 5000);
+  }
+async function refreshZenpayStatus(reference) { 
+  const result = await checkZenpayPayment(reference);
+
+  if (!result) return;
+
+  const link = links.find(l => l.reference === reference);
+
+  if (!link) return;
+
+  if (result.status === "paid") {
+    link.status = "Success";
+  } else if (result.status === "failed") {
+    link.status = "Failed";
+  } else {
+    link.status = "Pending";
+  }
+
+  save();
+  render();
+  return result.status;
+}
 function addCustomer(){
 let name=$('customername').value.trim();
 let email=$('customeremail').value.trim();
