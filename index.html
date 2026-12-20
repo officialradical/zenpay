@@ -218,6 +218,7 @@ render();
 }
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 
+
 async function createLink() {
   const description = $('description').value.trim();
   const amount = Number($('amount').value);
@@ -230,35 +231,61 @@ async function createLink() {
   const payer = prompt('Enter customer MoMo number:');
   if (!payer) return;
 
-  const channel = prompt(
-    'Enter network: MTN, TELECEL or AT'
-  );
-
+  const channel = prompt('Enter network: MTN, TELECEL or AT');
   if (!channel) return;
+
+  const network = channel.trim().toUpperCase();
+
+  if (!['MTN', 'TELECEL', 'AT'].includes(network)) {
+    alert('Enter MTN, TELECEL or AT.');
+    return;
+  }
 
   const result = await startZenpayPayment(
     amount,
     payer,
-    channel.trim().toUpperCase(),
+    network,
     description
   );
 
   if (!result) return;
 
+  const reference = result.externalref;
+
+  if (!reference) {
+    alert('Payment request sent, but no reference was returned.');
+    return;
+  }
+
+  links.unshift({
+    id: reference,
+    reference: reference,
+    description: description,
+    amount: amount,
+    payer: payer,
+    channel: network,
+    status: 'Pending',
+    createdAt: new Date().toISOString()
+  });
+
+  save();
+
   $('newlink').innerHTML = '';
 
   const message = document.createElement('p');
   message.className = 'green';
-  message.textContent =
-    'Payment request sent. Reference: ' + result.externalref;
+  message.textContent = 'Payment request sent. Reference: ' + reference;
 
   $('newlink').appendChild(message);
 
   $('description').value = '';
   $('amount').value = '';
 
-  alert('Payment request created. Check the customer payment status.');
+  render();
+
+  alert('Payment request created successfully.');
 }
+
 function addCustomer(){
 let name=$('customername').value.trim();
 let email=$('customeremail').value.trim();
