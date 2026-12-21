@@ -2,7 +2,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const { Pool } = require("pg");
-
+const app = express();
 // Verify Moolre callback signature
 const FRONTEND_ORIGINS = [
   "https://zenpay-j052.onrender.com",
