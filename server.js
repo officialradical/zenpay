@@ -266,7 +266,7 @@ app.get("/api/payments/:reference", async (req, res) => {
 
 
 async function applyGameSettlement(userId, stake, payout, requestId, operationKey) {
-  const base = process.env.SUPABASE_URL.replace(/\\/$/, "") + "/rest/v1/rpc/playx_settle_real_game";
+  const base = process.env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/playx_settle_real_game";
   const response = await fetch(base, {
     method: "POST",
     headers: {
