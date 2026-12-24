@@ -39,6 +39,8 @@ app.use(express.json({
 }));
 const PORT = process.env.PORT || 3000;
 const BASE_URL = "https://api.moolre.com";
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
