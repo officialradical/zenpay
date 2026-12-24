@@ -257,6 +257,7 @@ app.post("/api/payments", async (req, res) => {
       });
     }
 
+    const userId = await verifyPlayxCustomer(req);
     const { amount, payer, channel, description } = req.body || {};
 
     const value = Number(amount);
@@ -281,9 +282,9 @@ app.post("/api/payments", async (req, res) => {
     // Save pending payment BEFORE contacting Moolre.
     await pool.query(
       `INSERT INTO payments
-       (externalref, amount, payer, channel, description)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [externalref, value.toFixed(2), phone, channel, reference]
+       (externalref, user_id, amount, payer, channel, description)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [externalref, userId, value.toFixed(2), phone, channel, reference]
     );
 
     let response;
