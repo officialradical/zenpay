@@ -265,7 +265,7 @@ app.get("/api/payments/:reference", async (req, res) => {
 });
 
 
-async function applyGameSettlement(userId, stake, payout, requestId) {
+async function applyGameSettlement(userId, stake, payout, requestId, operationKey) {
   const base = process.env.SUPABASE_URL.replace(/\\/$/, "") + "/rest/v1/rpc/playx_settle_real_game";
   const response = await fetch(base, {
     method: "POST",
@@ -278,8 +278,8 @@ async function applyGameSettlement(userId, stake, payout, requestId) {
       p_user_id: userId,
       p_stake: stake,
       p_payout: payout,
-      p_debit_reference: "PGD_" + requestId,
-      p_credit_reference: "PGC_" + requestId
+      p_debit_reference: "PGD_" + operationKey,
+      p_credit_reference: "PGC_" + operationKey
     })
   });
   const data = await response.json().catch(() => null);
@@ -350,7 +350,10 @@ app.post("/api/games/play", async (req, res) => {
     }
 
     const payout = won ? Number((stake * 2).toFixed(2)) : 0;
-    const balance = await applyGameSettlement(user.id, stake, payout, requestId);
+    const operationKey = crypto.createHash("sha256")
+      .update(user.id + ":" + game + ":" + choice + ":" + stake.toFixed(2) + ":" + requestId)
+      .digest("hex").slice(0, 48);
+    const balance = await applyGameSettlement(user.id, stake, payout, requestId, operationKey);
     return res.json({ game, outcome, won, stake, payout, balance, requestId });
   } catch (error) {
     console.error("Game settlement failed:", error.message);
