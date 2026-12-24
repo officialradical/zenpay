@@ -264,6 +264,100 @@ app.get("/api/payments/:reference", async (req, res) => {
   }
 });
 
+
+async function applyGameSettlement(userId, stake, payout, requestId) {
+  const base = process.env.SUPABASE_URL.replace(/\\/$/, "") + "/rest/v1/rpc/playx_settle_real_game";
+  const response = await fetch(base, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY
+    },
+    body: JSON.stringify({
+      p_user_id: userId,
+      p_stake: stake,
+      p_payout: payout,
+      p_debit_reference: "PGD_" + requestId,
+      p_credit_reference: "PGC_" + requestId
+    })
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = data && data.message || "Wallet settlement failed.";
+    throw Object.assign(new Error(message), { status: 400 });
+  }
+  const balance = Number(data);
+  if (!Number.isFinite(balance) || balance < 0) {
+    throw Object.assign(new Error("Invalid wallet balance returned."), { status: 502 });
+  }
+  return balance;
+}
+
+// Game settlement is separate from all existing Moolre payment routes.
+app.post("/api/games/play", async (req, res) => {
+  try {
+    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return res.status(503).json({ error: "Game wallet service is not configured." });
+    }
+    const user = await getAuthenticatedUser(req);
+    const body = req.body || {};
+    const game = String(body.game || "");
+    const choice = String(body.choice || "").toUpperCase();
+    const stake = Number(body.stake);
+    const requestId = String(body.requestId || "");
+    if (!["spin", "dice", "coin", "number", "penalty"].includes(game) ||
+        !Number.isFinite(stake) || stake < 5 || stake > 10000 ||
+        !/^[0-9a-f-]{36}$/i.test(requestId)) {
+      return res.status(400).json({ error: "Invalid game, stake or request reference." });
+    }
+
+    const allowed = {
+      spin: ["UP", "DOWN"],
+      dice: ["1", "2", "3", "4", "5", "6"],
+      coin: ["HEADS", "TAILS"],
+      number: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+      penalty: ["LEFT", "CENTRE", "RIGHT"]
+    };
+    if (!allowed[game].includes(choice)) {
+      return res.status(400).json({ error: "Invalid game selection." });
+    }
+
+    // Deterministic per-user request result makes retries idempotent.
+    const secret = process.env.GAME_RESULT_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const digest = crypto.createHmac("sha256", secret)
+      .update(user.id + ":" + requestId + ":" + game)
+      .digest();
+    const roll = digest.readUInt32BE(0) / 0x100000000;
+
+    let outcome, won;
+    if (game === "spin") {
+      outcome = roll < 1/3 ? "UP" : roll < 2/3 ? "MIDDLE" : "DOWN";
+      won = outcome === choice;
+    } else if (game === "dice") {
+      outcome = String(1 + Math.floor(roll * 6));
+      won = outcome === choice;
+    } else if (game === "coin") {
+      outcome = roll < 0.5 ? "HEADS" : "TAILS";
+      won = outcome === choice;
+    } else if (game === "number") {
+      outcome = String(1 + Math.floor(roll * 10));
+      won = outcome === choice;
+    } else {
+      const keeper = ["LEFT", "CENTRE", "RIGHT"][Math.floor(roll * 3)];
+      outcome = keeper;
+      won = choice !== keeper;
+    }
+
+    const payout = won ? Number((stake * 2).toFixed(2)) : 0;
+    const balance = await applyGameSettlement(user.id, stake, payout, requestId);
+    return res.json({ game, outcome, won, stake, payout, balance, requestId });
+  } catch (error) {
+    console.error("Game settlement failed:", error.message);
+    return res.status(error.status || 500).json({ error: error.message || "Game could not be settled." });
+  }
+});
+
 app.listen(PORT, () => {
   console.log("ZENPAY API listening on port " + PORT);
 });
