@@ -10,6 +10,7 @@ const FRONTEND_ORIGINS = new Set([
   "https://www.playxghana.com"
 ]);
 const otpSessions = new Map();
+const paymentSessions = new Map();
 
 app.use((req, res, next) => {
   const origin = req.get("Origin");
@@ -55,8 +56,52 @@ function configReady() {
   return Boolean(
     process.env.MOOLRE_USER &&
     process.env.MOOLRE_PUBKEY &&
-    process.env.MOOLRE_ACCOUNT
+    process.env.MOOLRE_ACCOUNT &&
+    process.env.SUPABASE_URL &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY
   );
+}
+
+async function getAuthenticatedUser(req) {
+  const token = String(req.get("Authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  if (!token) throw Object.assign(new Error("Please log in again before making a deposit."), { status: 401 });
+  const response = await fetch(process.env.SUPABASE_URL.replace(/\\/$/, "") + "/auth/v1/user", {
+    headers: {
+      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: "Bearer " + token
+    }
+  });
+  const user = await response.json().catch(() => ({}));
+  if (!response.ok || !user.id) {
+    throw Object.assign(new Error("Your login session expired. Please log in again."), { status: 401 });
+  }
+  return user;
+}
+
+async function creditCustomerWallet(userId, amount, externalref) {
+  const response = await fetch(process.env.SUPABASE_URL.replace(/\\/$/, "") + "/rest/v1/rpc/playx_credit_real_wallet", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: "Bearer " + process.env.SUPABASE_SERVICE_ROLE_KEY
+    },
+    body: JSON.stringify({
+      p_user_id: userId,
+      p_amount: amount,
+      p_externalref: externalref
+    })
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    console.error("Supabase wallet credit failed:", data);
+    throw Object.assign(new Error("Payment is confirmed, but wallet credit is pending. Contact support with your payment reference."), { status: 502 });
+  }
+  const balance = Number(data);
+  if (!Number.isFinite(balance) || balance < 0) {
+    throw Object.assign(new Error("Supabase returned an invalid wallet balance."), { status: 502 });
+  }
+  return balance;
 }
 
 function moolreHeaders() {
@@ -89,8 +134,9 @@ app.get("/", (req, res) => {
 app.post("/api/payments", async (req, res) => {
   try {
     if (!configReady()) {
-      return res.status(503).json({ error: "Moolre credentials are not configured yet." });
+      return res.status(503).json({ error: "Payment service configuration is incomplete." });
     }
+    const user = await getAuthenticatedUser(req);
     const { amount, payer, channel, description } = req.body || {};
     const value = Number(amount);
     const phone = String(payer || "").replace(/[\s-]/g, "");
@@ -112,6 +158,7 @@ app.post("/api/payments", async (req, res) => {
       reference: String(description || "ZENPAY payment").slice(0, 80),
       accountnumber: process.env.MOOLRE_ACCOUNT
     };
+    paymentSessions.set(externalref, { userId: user.id, amount: value });
     const provider = await moolreRequest("/open/transact/payment", payload);
 
     if (provider.code === "TP14") {
@@ -180,18 +227,34 @@ app.post("/api/payments/:reference/verify", async (req, res) => {
 
 app.get("/api/payments/:reference", async (req, res) => {
   try {
-    if (!configReady()) return res.status(503).json({ error: "Moolre credentials are not configured." });
+    if (!configReady()) return res.status(503).json({ error: "Payment service configuration is incomplete." });
+    const user = await getAuthenticatedUser(req);
+    const reference = req.params.reference;
+    const payment = paymentSessions.get(reference);
+    if (!payment || payment.userId !== user.id) {
+      return res.status(404).json({ error: "Payment session not found. If you were charged, contact support with reference " + reference });
+    }
+
     const result = await moolreRequest("/open/transact/status", {
       type: 1,
       idtype: 1,
-      id: req.params.reference,
+      id: reference,
       accountnumber: process.env.MOOLRE_ACCOUNT
     });
     const txstatus = Number(result.data && result.data.txstatus);
     const status = txstatus === 1 ? "paid" : txstatus === 2 ? "failed" : "pending";
+
+    let balance = null;
+    if (status === "paid") {
+      balance = await creditCustomerWallet(payment.userId, payment.amount, reference);
+      paymentSessions.delete(reference);
+    }
+
     return res.json({
       status,
-      externalref: req.params.reference,
+      amount: payment.amount,
+      balance,
+      externalref: reference,
       transactionid: result.data && result.data.transactionid || null,
       message: result.message || "Payment status checked."
     });
