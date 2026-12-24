@@ -79,6 +79,43 @@ function verifyMoolreSignature(rawBody, header) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+
+async function verifyPlayxCustomer(req) {
+  const auth = req.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!token || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("Customer login or wallet connection is unavailable.");
+  }
+  const response = await fetch(SUPABASE_URL + "/auth/v1/user", {
+    headers: { apikey: SUPABASE_SERVICE_ROLE_KEY, Authorization: "Bearer " + token }
+  });
+  if (!response.ok) throw new Error("Please log in again before making a deposit.");
+  const user = await response.json();
+  if (!user || !user.id) throw new Error("Could not verify the signed-in customer.");
+  return user.id;
+}
+
+async function creditPlayxRealWallet(userId, amount, externalref) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("PLAYX wallet credit is not configured.");
+  }
+  const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/playx_credit_real_wallet", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: "Bearer " + SUPABASE_SERVICE_ROLE_KEY
+    },
+    body: JSON.stringify({ p_user_id: userId, p_amount: Number(amount), p_externalref: externalref })
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    console.error("PLAYX wallet credit failed:", response.status, body);
+    throw new Error("Payment credit failed; callback will be retried.");
+  }
+  return Number(body);
+}
+
 function checkPaymentConfig() {
   return (
     process.env.MOOLRE_USER &&
@@ -98,6 +135,7 @@ async function initDatabase() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS payments (
       externalref TEXT PRIMARY KEY,
+      user_id UUID,
       amount NUMERIC(12,2) NOT NULL,
       payer TEXT NOT NULL,
       channel TEXT NOT NULL,
@@ -112,7 +150,9 @@ async function initDatabase() {
     )
   `);
 
-    await pool.query(`
+    await pool.query(`ALTER TABLE payments ADD COLUMN IF NOT EXISTS user_id UUID`);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS payment_otp_sessions (
       externalref TEXT PRIMARY KEY
         REFERENCES payments(externalref) ON DELETE CASCADE,
