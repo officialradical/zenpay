@@ -63,9 +63,9 @@ function configReady() {
 }
 
 async function getAuthenticatedUser(req) {
-  const token = String(req.get("Authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  const token = String(req.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token) throw Object.assign(new Error("Please log in again before making a deposit."), { status: 401 });
-  const response = await fetch(process.env.SUPABASE_URL.replace(/\\/$/, "") + "/auth/v1/user", {
+  const response = await fetch(process.env.SUPABASE_URL.replace(/\/$/, "") + "/auth/v1/user", {
     headers: {
       apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: "Bearer " + token
@@ -79,7 +79,7 @@ async function getAuthenticatedUser(req) {
 }
 
 async function creditCustomerWallet(userId, amount, externalref) {
-  const response = await fetch(process.env.SUPABASE_URL.replace(/\\/$/, "") + "/rest/v1/rpc/playx_credit_real_wallet", {
+  const response = await fetch(process.env.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/playx_credit_real_wallet", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
