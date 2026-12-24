@@ -703,6 +703,9 @@ app.post(
           }
 
           if (saved.status === "pending") {
+            if (!saved.user_id) throw new Error("Payment is not linked to a PLAYX customer.");
+            // Idempotent wallet credit keyed by the unique ZENPAY reference.
+            await creditPlayxRealWallet(saved.user_id, saved.amount, externalref);
             await client.query(
               `UPDATE payments SET
                 status = 'paid',
