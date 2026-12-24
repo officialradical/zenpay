@@ -4,14 +4,21 @@ const crypto = require("crypto");
 const app = express();
 const PORT = process.env.PORT || 3000;
 const MOOLRE_URL = "https://api.moolre.com";
-const FRONTEND_ORIGIN = "https://zenpay-j052.onrender.com";
+const FRONTEND_ORIGINS = new Set([
+  "https://zenpay-j052.onrender.com",
+  "https://playxghana.com",
+  "https://www.playxghana.com"
+]);
 const otpSessions = new Map();
 
 app.use((req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", FRONTEND_ORIGIN);
+  const origin = req.get("Origin");
+  if (origin && FRONTEND_ORIGINS.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
